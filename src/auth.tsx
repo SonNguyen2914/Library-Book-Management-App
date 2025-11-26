@@ -1,50 +1,79 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
-
-type User = { email: string } | null;
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import { supabase } from "./lib/supabase";
+import type { User, Session } from "@supabase/supabase-js";
 
 type AuthCtx = {
   isAuthed: boolean;
-  user: User;
-  login: (email: string, password: string) => Promise<boolean>;
-  logout: () => void;
+  user: User | null;
+  session: Session | null;
+  loading: boolean;
+  login: (email: string, password: string) => Promise<{ error: string | null }>;
+  logout: () => Promise<void>;
 };
 
-const ADMIN = { email: "library@cpp.edu", password: "notadmin123" };
 const Ctx = createContext<AuthCtx | null>(null);
 
-export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
+export const AuthProvider: React.FC<{ children: ReactNode }> = ({
   children,
 }) => {
-  const [user, setUser] = useState<User>(null);
+  const [user, setUser] = useState<User | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const raw = localStorage.getItem("library_admin_user");
-    if (raw) {
-      // Delay to next microtask
-      Promise.resolve().then(() => setUser(JSON.parse(raw)));
-    }
+    // Get initial session
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setSession(session);
+      setUser(session?.user ?? null);
+      setLoading(false);
+    });
+
+    // Listen for auth changes
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setSession(session);
+      setUser(session?.user ?? null);
+      setLoading(false);
+    });
+
+    return () => subscription.unsubscribe();
   }, []);
 
   const login: AuthCtx["login"] = async (email, password) => {
-    await new Promise((r) => setTimeout(r, 200));
-    if (email === ADMIN.email && password === ADMIN.password) {
-      const u = { email };
-      localStorage.setItem("library_admin_user", JSON.stringify(u));
-      setUser(u);
-      return true;
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+    if (error) {
+      return { error: error.message };
     }
-    return false;
+    return { error: null };
   };
 
-  const logout = () => {
-    localStorage.removeItem("library_admin_user");
-    setUser(null);
+  const logout = async () => {
+    await supabase.auth.signOut();
   };
 
   const value = useMemo(
-    () => ({ isAuthed: !!user, user, login, logout }),
-    [user]
+    () => ({
+      isAuthed: !!session,
+      user,
+      session,
+      loading,
+      login,
+      logout,
+    }),
+    [user, session, loading]
   );
+
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 };
 

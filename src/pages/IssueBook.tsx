@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { loadBooks, saveBooks, loadStudents } from "../lib/dataStore";
-import type { Book } from "../sampledata/books";
-import type { Student } from "../sampledata/students";
+import { fetchBooks, fetchStudents, issueBook } from "../lib/dataStore";
+import type { Book, Student } from "../lib/types";
 
 export default function IssueBook() {
   const navigate = useNavigate();
@@ -10,33 +9,48 @@ export default function IssueBook() {
   const [students, setStudents] = useState<Student[]>([]);
   const [selectedBookId, setSelectedBookId] = useState("");
   const [selectedStudentId, setSelectedStudentId] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    setBooks(loadBooks());
-    setStudents(loadStudents());
+    async function loadData() {
+      setLoading(true);
+      const [booksData, studentsData] = await Promise.all([
+        fetchBooks(),
+        fetchStudents(),
+      ]);
+      setBooks(booksData);
+      setStudents(studentsData);
+      setLoading(false);
+    }
+    loadData();
   }, []);
 
-  const availableBooks = books.filter((b) => !b.assignedToStudentId);
-  const selectedBook = books.find((b) => String(b.id) === selectedBookId);
+  const availableBooks = books.filter((b) => !b.assigned_to_student_id);
+  const selectedBook = books.find((b) => b.id === selectedBookId);
   const selectedStudent = students.find((s) => s.id === selectedStudentId);
 
-  function handleIssue(e: React.FormEvent) {
+  async function handleIssue(e: React.FormEvent) {
     e.preventDefault();
-    if (!selectedBookId || !selectedStudentId)
-      return alert("Please select both book and student.");
+    if (!selectedBookId || !selectedStudentId) {
+      alert("Please select both book and student.");
+      return;
+    }
 
-    const updatedBooks = books.map((b) =>
-      b.id === Number(selectedBookId)
-        ? {
-            ...b,
-            assignedToStudentId: selectedStudentId,
-            assignedAt: new Date().toISOString(),
-          }
-        : b
-    );
+    setSubmitting(true);
+    const { error } = await issueBook(selectedBookId, selectedStudentId);
+    setSubmitting(false);
 
-    saveBooks(updatedBooks);
+    if (error) {
+      alert("Error issuing book: " + error);
+      return;
+    }
+
     navigate("/dashboard?toast=book-issued", { replace: true });
+  }
+
+  if (loading) {
+    return <div className="text-slate-500">Loading...</div>;
   }
 
   return (
@@ -87,32 +101,35 @@ export default function IssueBook() {
           >
             <option value="">Select Student...</option>
             {students.map((s) => (
-              <option key={s.id} value={s.id}>{`${s.firstName} ${
-                s.middleName || ""
-              } ${s.lastName}`}</option>
+              <option key={s.id} value={s.id}>
+                {`${s.first_name} ${s.middle_name || ""} ${s.last_name}`}
+              </option>
             ))}
           </select>
           {selectedStudent && (
             <div className="mt-3 text-sm text-slate-600">
               <p>
                 <strong>Student Full Name:</strong>{" "}
-                {`${selectedStudent.firstName} ${
-                  selectedStudent.middleName || ""
-                } ${selectedStudent.lastName}`}
+                {`${selectedStudent.first_name} ${
+                  selectedStudent.middle_name || ""
+                } ${selectedStudent.last_name}`}
               </p>
               <p>
                 <strong>Student Class:</strong> {selectedStudent.class}
               </p>
               <p>
-                <strong>Student ID:</strong> {selectedStudent.id}
+                <strong>Student ID:</strong> {selectedStudent.student_id}
               </p>
             </div>
           )}
         </div>
 
         <div>
-          <button className="w-full py-2 mt-2 font-semibold text-white transition-all rounded-xl bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700">
-            Issue Book
+          <button
+            disabled={submitting}
+            className="w-full py-2 mt-2 font-semibold text-white transition-all rounded-xl bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700 disabled:opacity-60"
+          >
+            {submitting ? "Issuing..." : "Issue Book"}
           </button>
         </div>
       </form>

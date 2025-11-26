@@ -1,12 +1,9 @@
-// ===== src/pages/Students.tsx =====
 import { useEffect, useMemo, useState } from "react";
-import { loadStudents, loadBooks, saveStudents } from "../lib/dataStore";
-import type { Student } from "../sampledata/students";
-import type { Book } from "../sampledata/books";
-import { Link } from "react-router-dom";
+import { fetchStudents, fetchBooks, deleteStudent } from "../lib/dataStore";
+import type { Student, Book } from "../lib/types";
+import { Link, useLocation } from "react-router-dom";
 import { Modal } from "../components/Modal";
 import Toast from "../components/Toast";
-import { useLocation } from "react-router-dom";
 
 export default function Students() {
   const [students, setStudents] = useState<Student[]>([]);
@@ -14,16 +11,26 @@ export default function Students() {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [currentStudent, setCurrentStudent] = useState<Student | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    setStudents(loadStudents());
-    setBooks(loadBooks());
+    async function loadData() {
+      setLoading(true);
+      const [studentsData, booksData] = await Promise.all([
+        fetchStudents(),
+        fetchBooks(),
+      ]);
+      setStudents(studentsData);
+      setBooks(booksData);
+      setLoading(false);
+    }
+    loadData();
   }, []);
 
   const { search } = useLocation();
   const [showToast, setShowToast] = useState(false);
   const [toastMsg, setToastMsg] = useState("");
-  // show toast when coming back from add/edit
+
   useEffect(() => {
     const t = new URLSearchParams(search).get("toast");
     if (t === "student-added" || t === "student-updated") {
@@ -43,11 +50,11 @@ export default function Students() {
     if (!q) return students;
     return students.filter((s) =>
       [
-        s.firstName,
-        s.middleName || "",
-        s.lastName,
+        s.first_name,
+        s.middle_name || "",
+        s.last_name,
         s.city,
-        s.id,
+        s.student_id,
         s.class,
         s.phone,
       ]
@@ -65,19 +72,26 @@ export default function Students() {
   const currentBorrowed = useMemo(() => {
     if (!currentStudent) return [] as Book[];
     return books
-      .filter((b) => b.assignedToStudentId === currentStudent.id)
+      .filter((b) => b.assigned_to_student_id === currentStudent.id)
       .sort((a, b) => {
-        const da = a.assignedAt ? Date.parse(a.assignedAt) : 0;
-        const db = b.assignedAt ? Date.parse(b.assignedAt) : 0;
-        return db - da; // newest first
+        const da = a.assigned_at ? Date.parse(a.assigned_at) : 0;
+        const db = b.assigned_at ? Date.parse(b.assigned_at) : 0;
+        return db - da;
       });
   }, [books, currentStudent]);
 
-  function handleDelete(id: string) {
+  async function handleDelete(id: string) {
     if (!confirm("Are you sure you want to delete this student?")) return;
-    const updated = students.filter((s) => s.id !== id);
-    setStudents(updated);
-    saveStudents(updated);
+    const { error } = await deleteStudent(id);
+    if (error) {
+      alert("Error deleting student: " + error);
+      return;
+    }
+    setStudents((prev) => prev.filter((s) => s.id !== id));
+  }
+
+  if (loading) {
+    return <div className="text-slate-500">Loading...</div>;
   }
 
   return (
@@ -114,14 +128,14 @@ export default function Students() {
           <tbody className="text-sm divide-y divide-slate-100">
             {filtered.map((s) => {
               const count = books.filter(
-                (b) => b.assignedToStudentId === s.id
+                (b) => b.assigned_to_student_id === s.id
               ).length;
               return (
                 <tr key={s.id} className="hover:bg-slate-50/60">
-                  <td className="px-4 py-2">{s.firstName}</td>
-                  <td className="px-4 py-2">{s.middleName || "—"}</td>
-                  <td className="px-4 py-2">{s.lastName}</td>
-                  <td className="px-4 py-2">{s.id}</td>
+                  <td className="px-4 py-2">{s.first_name}</td>
+                  <td className="px-4 py-2">{s.middle_name || "—"}</td>
+                  <td className="px-4 py-2">{s.last_name}</td>
+                  <td className="px-4 py-2">{s.student_id}</td>
                   <td className="px-4 py-2">{s.city}</td>
                   <td className="px-4 py-2">{s.phone}</td>
                   <td className="px-4 py-2">{s.class}</td>
@@ -137,7 +151,6 @@ export default function Students() {
                       <span className="text-slate-400">—</span>
                     )}
                   </td>
-
                   <td className="px-4 py-2">
                     <Link
                       to={`/edit-student/${s.id}`}
@@ -164,7 +177,7 @@ export default function Students() {
           onClose={() => setOpen(false)}
           title={
             currentStudent
-              ? `List of Books Issued to ${currentStudent.firstName}`
+              ? `List of Books Issued to ${currentStudent.first_name}`
               : "Issued Books"
           }
         >
@@ -186,8 +199,8 @@ export default function Students() {
                     <td className="px-4 py-2">{i + 1}</td>
                     <td className="px-4 py-2">{b.title}</td>
                     <td className="px-4 py-2">
-                      {b.assignedAt
-                        ? new Date(b.assignedAt).toLocaleDateString()
+                      {b.assigned_at
+                        ? new Date(b.assigned_at).toLocaleDateString()
                         : "—"}
                     </td>
                     <td className="px-4 py-2">{b.author}</td>

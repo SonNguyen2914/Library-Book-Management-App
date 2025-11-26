@@ -1,39 +1,58 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { loadBooks, loadStudents, saveBooks } from "../lib/dataStore";
-import type { Book } from "../sampledata/books";
-import type { Student } from "../sampledata/students";
+import { fetchBooks, fetchStudents, returnBook } from "../lib/dataStore";
+import type { Book, Student } from "../lib/types";
 
 export default function ReturnBook() {
   const navigate = useNavigate();
   const [books, setBooks] = useState<Book[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [selectedBookId, setSelectedBookId] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    setBooks(loadBooks());
-    setStudents(loadStudents());
+    async function loadData() {
+      setLoading(true);
+      const [booksData, studentsData] = await Promise.all([
+        fetchBooks(),
+        fetchStudents(),
+      ]);
+      setBooks(booksData);
+      setStudents(studentsData);
+      setLoading(false);
+    }
+    loadData();
   }, []);
 
   // Only show books that are currently assigned
-  const assignedBooks = books.filter((b) => b.assignedToStudentId);
-  const selectedBook = books.find((b) => String(b.id) === selectedBookId);
+  const assignedBooks = books.filter((b) => b.assigned_to_student_id);
+  const selectedBook = books.find((b) => b.id === selectedBookId);
   const assignedStudent = students.find(
-    (s) => s.id === selectedBook?.assignedToStudentId
+    (s) => s.id === selectedBook?.assigned_to_student_id
   );
 
-  function handleReturn(e: React.FormEvent) {
+  async function handleReturn(e: React.FormEvent) {
     e.preventDefault();
-    if (!selectedBook) return alert("Please select a book to return.");
+    if (!selectedBook) {
+      alert("Please select a book to return.");
+      return;
+    }
 
-    const updatedBooks = books.map((b) =>
-      b.id === selectedBook.id
-        ? { ...b, assignedToStudentId: null, assignedAt: undefined }
-        : b
-    );
+    setSubmitting(true);
+    const { error } = await returnBook(selectedBook.id);
+    setSubmitting(false);
 
-    saveBooks(updatedBooks);
+    if (error) {
+      alert("Error returning book: " + error);
+      return;
+    }
+
     navigate("/dashboard?toast=book-returned", { replace: true });
+  }
+
+  if (loading) {
+    return <div className="text-slate-500">Loading...</div>;
   }
 
   return (
@@ -79,15 +98,15 @@ export default function ReturnBook() {
                   </p>
                   <p>
                     <strong>Student Full Name:</strong>{" "}
-                    {`${assignedStudent.firstName} ${
-                      assignedStudent.middleName || ""
-                    } ${assignedStudent.lastName}`}
+                    {`${assignedStudent.first_name} ${
+                      assignedStudent.middle_name || ""
+                    } ${assignedStudent.last_name}`}
                   </p>
                   <p>
                     <strong>Student Class:</strong> {assignedStudent.class}
                   </p>
                   <p>
-                    <strong>Student ID:</strong> {assignedStudent.id}
+                    <strong>Student ID:</strong> {assignedStudent.student_id}
                   </p>
                 </div>
               ) : (
@@ -100,8 +119,11 @@ export default function ReturnBook() {
         </div>
 
         <div>
-          <button className="w-full py-2 mt-2 font-semibold text-white transition-all rounded-xl bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700">
-            Return Book
+          <button
+            disabled={submitting}
+            className="w-full py-2 mt-2 font-semibold text-white transition-all rounded-xl bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700 disabled:opacity-60"
+          >
+            {submitting ? "Returning..." : "Return Book"}
           </button>
         </div>
       </form>

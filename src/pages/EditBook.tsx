@@ -1,17 +1,24 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { loadBooks, saveBooks } from "../lib/dataStore";
-import type { Book } from "../sampledata/books";
+import { fetchBookById, updateBook } from "../lib/dataStore";
+import type { Book } from "../lib/types";
 
 export default function EditBook() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [book, setBook] = useState<Book | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    const all = loadBooks();
-    const found = all.find((b) => String(b.id) === id);
-    if (found) setBook(found);
+    async function loadBook() {
+      if (!id) return;
+      setLoading(true);
+      const data = await fetchBookById(id);
+      setBook(data);
+      setLoading(false);
+    }
+    loadBook();
   }, [id]);
 
   function update<K extends keyof Book>(key: K, val: Book[K]) {
@@ -19,16 +26,29 @@ export default function EditBook() {
     setBook({ ...book, [key]: val });
   }
 
-  function onSubmit(e: React.FormEvent) {
+  async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!book) return;
-    const all = loadBooks().map((b) => (b.id === book.id ? book : b));
-    saveBooks(all);
-    // redirect back with toast trigger
+    
+    setSubmitting(true);
+    const { error } = await updateBook(book.id, {
+      title: book.title,
+      author: book.author,
+      publisher: book.publisher,
+      isbn: book.isbn,
+    });
+    setSubmitting(false);
+
+    if (error) {
+      alert("Error updating book: " + error);
+      return;
+    }
+
     navigate("/dashboard?toast=book-updated", { replace: true });
   }
 
-  if (!book) return <div className="text-slate-500">Loading…</div>;
+  if (loading) return <div className="text-slate-500">Loading…</div>;
+  if (!book) return <div className="text-slate-500">Book not found</div>;
 
   return (
     <div className="max-w-3xl mx-auto">
@@ -68,8 +88,11 @@ export default function EditBook() {
         </label>
 
         <div className="pt-2">
-          <button className="px-4 py-2 font-semibold text-white transition-all rounded-xl bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700">
-            Update Book
+          <button
+            disabled={submitting}
+            className="px-4 py-2 font-semibold text-white transition-all rounded-xl bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700 disabled:opacity-60"
+          >
+            {submitting ? "Updating..." : "Update Book"}
           </button>
         </div>
       </form>

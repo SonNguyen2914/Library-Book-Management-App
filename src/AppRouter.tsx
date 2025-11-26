@@ -17,12 +17,14 @@ import ReturnBook from "./pages/ReturnBook";
 import EditStudent from "./pages/EditStudent";
 
 function RequireAuth() {
-  const { isAuthed } = useAuth();
+  const { isAuthed, loading } = useAuth();
+  if (loading) return <div className="flex items-center justify-center min-h-screen">Loading...</div>;
   return isAuthed ? <Outlet /> : <Navigate to="/login" replace />;
 }
 
 function PublicOnly() {
-  const { isAuthed } = useAuth();
+  const { isAuthed, loading } = useAuth();
+  if (loading) return <div className="flex items-center justify-center min-h-screen">Loading...</div>;
   return isAuthed ? <Navigate to="/dashboard" replace /> : <Outlet />;
 }
 

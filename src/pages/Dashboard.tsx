@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { loadBooks, loadStudents } from "../lib/dataStore";
-import type { Book } from "../sampledata/books";
-import type { Student } from "../sampledata/students";
+import { fetchBooks, fetchStudents } from "../lib/dataStore";
+import type { Book, Student } from "../lib/types";
 import { Modal } from "../components/Modal";
 import Toast from "../components/Toast";
 import { Link, useLocation } from "react-router-dom";
@@ -10,6 +9,7 @@ export default function Dashboard() {
   const [books, setBooks] = useState<Book[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [q, setQ] = useState("");
+  const [loading, setLoading] = useState(true);
 
   // Student modal state
   const [open, setOpen] = useState(false);
@@ -46,15 +46,24 @@ export default function Dashboard() {
   }, [search]);
 
   useEffect(() => {
-    setBooks(loadBooks());
-    setStudents(loadStudents());
+    async function loadData() {
+      setLoading(true);
+      const [booksData, studentsData] = await Promise.all([
+        fetchBooks(),
+        fetchStudents(),
+      ]);
+      setBooks(booksData);
+      setStudents(studentsData);
+      setLoading(false);
+    }
+    loadData();
   }, []);
 
   const filtered = useMemo(() => {
     const query = q.trim().toLowerCase();
     const list = [...books].sort((a, b) => {
-      const da = a.assignedAt ? Date.parse(a.assignedAt) : 0;
-      const db = b.assignedAt ? Date.parse(b.assignedAt) : 0;
+      const da = a.assigned_at ? Date.parse(a.assigned_at) : 0;
+      const db = b.assigned_at ? Date.parse(b.assigned_at) : 0;
       return db - da; // newest first
     });
     if (!query) return list;
@@ -81,13 +90,17 @@ export default function Dashboard() {
   const currentBorrowed = useMemo(() => {
     if (!currentStudent) return [] as Book[];
     return books
-      .filter((b) => b.assignedToStudentId === currentStudent.id)
+      .filter((b) => b.assigned_to_student_id === currentStudent.id)
       .sort((a, b) => {
-        const da = a.assignedAt ? Date.parse(a.assignedAt) : 0;
-        const db = b.assignedAt ? Date.parse(b.assignedAt) : 0;
+        const da = a.assigned_at ? Date.parse(a.assigned_at) : 0;
+        const db = b.assigned_at ? Date.parse(b.assigned_at) : 0;
         return db - da;
       });
   }, [currentStudent, books]);
+
+  if (loading) {
+    return <div className="text-slate-500">Loading...</div>;
+  }
 
   return (
     <div className="space-y-4">
@@ -122,9 +135,9 @@ export default function Dashboard() {
                 <td className="px-4 py-3">{b.publisher}</td>
                 <td className="px-4 py-3 whitespace-nowrap">{b.isbn}</td>
                 <td className="px-4 py-3">
-                  {b.assignedToStudentId ? (
+                  {b.assigned_to_student_id ? (
                     <button
-                      onClick={() => onStudentClick(b.assignedToStudentId!)}
+                      onClick={() => onStudentClick(b.assigned_to_student_id!)}
                       className="underline text-emerald-700 hover:text-emerald-800"
                     >
                       Student
@@ -154,7 +167,7 @@ export default function Dashboard() {
         title={
           mode === "info"
             ? "Student Information"
-            : `List of Books Issued to ${currentStudent?.firstName}`
+            : `List of Books Issued to ${currentStudent?.first_name}`
         }
       >
         {mode === "info" && currentStudent && (
@@ -176,12 +189,12 @@ export default function Dashboard() {
               </thead>
               <tbody>
                 <tr>
-                  <td className="px-4 py-2">{currentStudent.firstName}</td>
+                  <td className="px-4 py-2">{currentStudent.first_name}</td>
                   <td className="px-4 py-2">
-                    {currentStudent.middleName || "—"}
+                    {currentStudent.middle_name || "—"}
                   </td>
-                  <td className="px-4 py-2">{currentStudent.lastName}</td>
-                  <td className="px-4 py-2">{currentStudent.id}</td>
+                  <td className="px-4 py-2">{currentStudent.last_name}</td>
+                  <td className="px-4 py-2">{currentStudent.student_id}</td>
                   <td className="px-4 py-2">{currentStudent.class}</td>
                   <td className="px-4 py-2">{currentStudent.address}</td>
                   <td className="px-4 py-2">{currentStudent.city}</td>
@@ -196,7 +209,7 @@ export default function Dashboard() {
                 onClick={() => setMode("books")}
                 className="underline text-emerald-700 hover:text-emerald-800"
               >
-                List of books issued to {currentStudent.firstName}
+                List of books issued to {currentStudent.first_name}
               </button>
             </div>
           </div>
@@ -221,8 +234,8 @@ export default function Dashboard() {
                     <td className="px-4 py-2">{i + 1}</td>
                     <td className="px-4 py-2">{b.title}</td>
                     <td className="px-4 py-2">
-                      {b.assignedAt
-                        ? new Date(b.assignedAt).toLocaleDateString()
+                      {b.assigned_at
+                        ? new Date(b.assigned_at).toLocaleDateString()
                         : "—"}
                     </td>
                     <td className="px-4 py-2">{b.author}</td>

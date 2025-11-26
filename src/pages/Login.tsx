@@ -14,10 +14,15 @@ export default function Login() {
     e.preventDefault();
     setLoading(true);
     setError(null);
-    const ok = await login(email, password);
+    
+    const result = await login(email, password);
     setLoading(false);
-    if (ok) navigate("/dashboard");
-    else setError("Invalid email or password");
+    
+    if (result.error) {
+      setError(result.error);
+    } else {
+      navigate("/dashboard");
+    }
   };
 
   return (
@@ -26,7 +31,7 @@ export default function Login() {
         <img src="/icon-books.png" alt="Library logo" className="h-7 w-7" />
         Library Book Management System
       </h1>
-      <div className="w-full max-w-md p-8 bg-white shadow rounded-2xl">
+      <div className="w-full max-w-md p-8 mt-6 bg-white shadow rounded-2xl">
         <h2 className="mb-6 text-2xl font-bold text-center text-emerald-700">
           Log in to your account
         </h2>

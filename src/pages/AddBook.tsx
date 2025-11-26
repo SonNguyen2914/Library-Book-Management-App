@@ -1,12 +1,10 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { loadBooks, saveBooks } from "../lib/dataStore";
-import type { Book } from "../sampledata/books";
+import { createBook, checkIsbnExists } from "../lib/dataStore";
 
 export default function AddBook() {
   const navigate = useNavigate();
 
-  const existing = useMemo(() => loadBooks(), []);
   const [form, setForm] = useState({
     title: "",
     author: "",
@@ -14,13 +12,14 @@ export default function AddBook() {
     isbn: "",
   });
   const [errors, setErrors] = useState<{ [k: string]: string }>({});
+  const [submitting, setSubmitting] = useState(false);
 
   function onChange<K extends keyof typeof form>(key: K, val: string) {
     setForm((f) => ({ ...f, [key]: val }));
     setErrors((e) => ({ ...e, [key]: "" }));
   }
 
-  function validate() {
+  async function validate() {
     const e: typeof errors = {};
     if (!form.title.trim()) e.title = "This is a required field.";
     if (!form.author.trim()) e.author = "This is a required field.";
@@ -28,27 +27,35 @@ export default function AddBook() {
     if (!form.isbn.trim()) e.isbn = "This is a required field.";
     else if (!/^[0-9X-]+$/.test(form.isbn))
       e.isbn = "ISBN should contain digits only.";
-    else if (existing.some((b) => b.isbn === form.isbn.trim()))
+    else if (await checkIsbnExists(form.isbn.trim()))
       e.isbn = "A book with this ISBN already exists.";
     setErrors(e);
     return Object.keys(e).length === 0;
   }
 
-  function onSubmit(e: React.FormEvent) {
+  async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!validate()) return;
+    setSubmitting(true);
+    
+    if (!(await validate())) {
+      setSubmitting(false);
+      return;
+    }
 
-    const list = loadBooks();
-    const nextId = list.length ? Math.max(...list.map((b) => b.id)) + 1 : 1;
-    const newBook: Book = {
-      id: nextId,
+    const { error } = await createBook({
       title: form.title.trim(),
       author: form.author.trim(),
       publisher: form.publisher.trim(),
       isbn: form.isbn.trim(),
-      assignedToStudentId: null,
-    };
-    saveBooks([newBook, ...list]);
+    });
+
+    setSubmitting(false);
+
+    if (error) {
+      alert("Error creating book: " + error);
+      return;
+    }
+
     navigate("/dashboard?toast=book-added", { replace: true });
   }
 
@@ -107,8 +114,11 @@ export default function AddBook() {
           )}
         </label>
         <div className="pt-2">
-          <button className="px-4 py-2 font-semibold text-white transition-all rounded-xl bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700">
-            Add Book
+          <button
+            disabled={submitting}
+            className="px-4 py-2 font-semibold text-white transition-all rounded-xl bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700 disabled:opacity-60"
+          >
+            {submitting ? "Adding..." : "Add Book"}
           </button>
         </div>
       </form>

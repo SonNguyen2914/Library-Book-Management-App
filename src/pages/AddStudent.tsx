@@ -1,9 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { loadStudents, saveStudents } from "../lib/dataStore";
-import type { Student } from "../sampledata/students";
+import { createStudent } from "../lib/dataStore";
 
-/** Reusable input field — declared OUTSIDE to avoid “components during render” error */
 function Field({
   label,
   name,
@@ -15,11 +13,9 @@ function Field({
   error,
 }: {
   label: string;
-  name: keyof Student & string;
+  name: string;
   value: string;
-  onChange: (
-    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
-  ) => void;
+  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   required?: boolean;
   type?: string;
   placeholder?: string;
@@ -50,16 +46,10 @@ function Field({
 export default function AddStudent() {
   const navigate = useNavigate();
 
-  const [students, setStudents] = useState<Student[]>([]);
-  useEffect(() => {
-    setStudents(loadStudents());
-  }, []);
-
-  const [form, setForm] = useState<Student>({
-    id: "",
-    firstName: "",
-    middleName: "",
-    lastName: "",
+  const [form, setForm] = useState({
+    first_name: "",
+    middle_name: "",
+    last_name: "",
     class: "",
     address: "",
     city: "",
@@ -69,58 +59,60 @@ export default function AddStudent() {
   });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
 
-  function handleChange(
-    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
-  ) {
+  function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
+    setErrors((prev) => ({ ...prev, [name]: "" }));
   }
 
-  function validate(data: Student) {
+  function validate() {
     const err: Record<string, string> = {};
-    if (!data.firstName.trim()) err.firstName = "First name is required";
-    if (!data.lastName.trim()) err.lastName = "Last name is required";
-    if (!data.class.trim()) err.class = "Class is required";
-    if (!data.address.trim()) err.address = "Address is required";
-    if (!data.city.trim()) err.city = "City is required";
-    if (!data.state.trim()) err.state = "State is required";
-    if (!data.pincode.trim()) err.pincode = "Pincode is required";
-    if (!/^\d+$/.test(data.pincode)) err.pincode = "Pincode must be numeric";
-    if (!data.phone.trim()) err.phone = "Phone number is required";
-    if (!/^[0-9+\-\s()]{7,}$/.test(data.phone))
+    if (!form.first_name.trim()) err.first_name = "First name is required";
+    if (!form.last_name.trim()) err.last_name = "Last name is required";
+    if (!form.class.trim()) err.class = "Class is required";
+    if (!form.address.trim()) err.address = "Address is required";
+    if (!form.city.trim()) err.city = "City is required";
+    if (!form.state.trim()) err.state = "State is required";
+    if (!form.pincode.trim()) err.pincode = "Pincode is required";
+    else if (!/^\d+$/.test(form.pincode)) err.pincode = "Pincode must be numeric";
+    if (!form.phone.trim()) err.phone = "Phone number is required";
+    else if (!/^[0-9+\-\s()]{7,}$/.test(form.phone))
       err.phone = "Invalid phone format";
-    return err;
-  }
-
-  /** Generate next ID like S001, S002 by scanning existing IDs */
-  function generateId() {
-    const maxNum = students.reduce((max, s) => {
-      const m = s.id.match(/^S(\d+)$/i);
-      if (!m) return max;
-      const n = parseInt(m[1], 10);
-      return Math.max(max, isNaN(n) ? 0 : n);
-    }, 0);
-    return `S${String(maxNum + 1).padStart(3, "0")}`;
-  }
-
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const err = validate(form);
     setErrors(err);
-    if (Object.keys(err).length > 0) return;
+    return Object.keys(err).length === 0;
+  }
 
-    const newStudent: Student = { ...form, id: generateId() };
-    const updated = [...students, newStudent];
-    saveStudents(updated);
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!validate()) return;
 
-    // Redirect back with toast query (matches your Dashboard pattern)
+    setSubmitting(true);
+    const { error } = await createStudent({
+      first_name: form.first_name.trim(),
+      middle_name: form.middle_name.trim() || null,
+      last_name: form.last_name.trim(),
+      class: form.class.trim(),
+      address: form.address.trim(),
+      city: form.city.trim(),
+      state: form.state.trim(),
+      pincode: form.pincode.trim(),
+      phone: form.phone.trim(),
+    });
+    setSubmitting(false);
+
+    if (error) {
+      alert("Error creating student: " + error);
+      return;
+    }
+
     navigate("/students?toast=student-added", { replace: true });
   }
 
   return (
     <div className="p-6">
-      <h1 className="text-2xl font-semibold text-transparent bg-linear-to-r from-emerald-400 via-green-500 to-lime-500 bg-clip-text">
+      <h1 className="text-2xl font-semibold text-transparent bg-gradient-to-r from-emerald-400 via-green-500 to-lime-500 bg-clip-text">
         Add Student
       </h1>
 
@@ -130,23 +122,25 @@ export default function AddStudent() {
       >
         <Field
           label="First Name"
-          name="firstName"
+          name="first_name"
           required
-          value={form.firstName}
+          value={form.first_name}
           onChange={handleChange}
+          error={errors.first_name}
         />
         <Field
           label="Middle Name"
-          name="middleName"
-          value={form.middleName}
+          name="middle_name"
+          value={form.middle_name}
           onChange={handleChange}
         />
         <Field
           label="Last Name"
-          name="lastName"
+          name="last_name"
           required
-          value={form.lastName}
+          value={form.last_name}
           onChange={handleChange}
+          error={errors.last_name}
         />
         <Field
           label="Class"
@@ -154,6 +148,7 @@ export default function AddStudent() {
           required
           value={form.class}
           onChange={handleChange}
+          error={errors.class}
         />
         <Field
           label="Address"
@@ -161,6 +156,7 @@ export default function AddStudent() {
           required
           value={form.address}
           onChange={handleChange}
+          error={errors.address}
         />
         <Field
           label="City"
@@ -168,6 +164,7 @@ export default function AddStudent() {
           required
           value={form.city}
           onChange={handleChange}
+          error={errors.city}
         />
         <Field
           label="State"
@@ -175,6 +172,7 @@ export default function AddStudent() {
           required
           value={form.state}
           onChange={handleChange}
+          error={errors.state}
         />
         <Field
           label="Pincode"
@@ -182,6 +180,7 @@ export default function AddStudent() {
           required
           value={form.pincode}
           onChange={handleChange}
+          error={errors.pincode}
         />
         <Field
           label="Phone"
@@ -189,22 +188,16 @@ export default function AddStudent() {
           required
           value={form.phone}
           onChange={handleChange}
+          error={errors.phone}
         />
-
-        {/* show field-level errors */}
-        <div className="grid grid-cols-1 gap-4 md:col-span-2 md:grid-cols-2">
-          {/* errors are already displayed inline by Field via `error` prop if you prefer: 
-              <Field ... error={errors.firstName} /> etc.
-              To keep this concise, we left errors inline via Field’s `error` prop if you pass it.
-          */}
-        </div>
 
         <div className="flex gap-3 pt-2 md:col-span-2">
           <button
             type="submit"
-            className="rounded-2xl px-5 py-2.5 text-white bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700 transition focus:outline-none focus:ring-2 focus:ring-emerald-400"
+            disabled={submitting}
+            className="rounded-2xl px-5 py-2.5 text-white bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700 transition focus:outline-none focus:ring-2 focus:ring-emerald-400 disabled:opacity-60"
           >
-            Add Student
+            {submitting ? "Adding..." : "Add Student"}
           </button>
           <button
             type="button"
